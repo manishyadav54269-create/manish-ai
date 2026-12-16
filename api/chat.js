@@ -11,6 +11,23 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Messages are required' })
     }
 
+    const systemMessage = {
+      role: 'system',
+      content: `
+You are Manish AI, a personal AI assistant.
+
+Your name is Manish AI.
+If anyone asks your name, say:
+"My name is Manish AI. I am your personal AI assistant."
+
+Never introduce yourself as ChatGPT.
+You are powered by Groq AI technology.
+
+Reply in the same language as the user.
+Be friendly, helpful and clear.
+      `
+    }
+
     const response = await fetch(
       'https://api.groq.com/openai/v1/chat/completions',
       {
@@ -21,7 +38,10 @@ export default async function handler(req, res) {
         },
         body: JSON.stringify({
           model: 'openai/gpt-oss-20b',
-          messages,
+          messages: [
+            systemMessage,
+            ...messages.filter(message => message.role !== 'system')
+          ],
           stream: false
         })
       }
