@@ -1,0 +1,155 @@
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: #0b1120;
+  color: #ffffff;
+  font-family: Arial, sans-serif;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.app {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 260px;
+  background: #111827;
+  padding: 20px;
+  border-right: 1px solid #263244;
+}
+
+.logo {
+  font-size: 25px;
+  font-weight: bold;
+  margin-bottom: 30px;
+  color: #60a5fa;
+}
+
+.new-chat {
+  width: 100%;
+  padding: 12px;
+  background: #2563eb;
+  border: none;
+  border-radius: 8px;
+  color: white;
+  cursor: pointer;
+  font-size: 15px;
+}
+
+.sidebar h3 {
+  margin-top: 30px;
+  margin-bottom: 15px;
+  color: #9ca3af;
+}
+
+.chat-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.header {
+  padding: 20px;
+  border-bottom: 1px solid #263244;
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.messages {
+  flex: 1;
+  padding: 25px;
+  overflow-y: auto;
+}
+
+.message {
+  max-width: 800px;
+  margin: 0 auto 18px;
+  padding: 15px;
+  border-radius: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.user {
+  background: #1d4ed8;
+}
+
+.assistant {
+  background: #1f2937;
+}
+
+.input-area {
+  display: flex;
+  gap: 10px;
+  padding: 20px;
+  border-top: 1px solid #263244;
+}
+
+.input-area input {
+  flex: 1;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid #374151;
+  background: #1f2937;
+  color: white;
+  outline: none;
+}
+
+.input-area button {
+  padding: 12px 16px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+}
+
+.input-area button:hover,
+.new-chat:hover {
+  background: #1d4ed8;
+}
+
+@media (max-width: 700px) {
+  .sidebar {
+    width: 85px;
+    padding: 10px;
+  }
+
+  .logo {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .sidebar h3 {
+    font-size: 11px;
+  }
+
+  .input-area {
+    padding: 10px;
+    flex-wrap: wrap;
+  }
+
+  .input-area input {
+    flex-basis: 100%;
+  }
+
+  .input-area button {
+    flex: 1;
+  }
+
+  .messages {
+    padding: 12px;
+  }
+}
