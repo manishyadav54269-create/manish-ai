@@ -16,11 +16,13 @@ export default defineConfig({
         background_color: '#0b1120',
         display: 'standalone',
         start_url: '/',
+        scope: '/',
         icons: [
           {
-            src: '/manish-ai.png',
+            src: '/manish-ai-512.png',
             sizes: '512x512',
-            type: 'image/png'
+            type: 'image/png',
+            purpose: 'any'
           }
         ]
       }
