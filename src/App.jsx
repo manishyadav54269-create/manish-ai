@@ -1,17 +1,16 @@
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import './App.css'
 
 function App() {
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [listening, setListening] = useState(false)
+  const [showStudio, setShowStudio] = useState(false)
 
   const [allChats, setAllChats] = useState(() => {
     try {
-      return JSON.parse(
-        localStorage.getItem('manish-ai-all-chats') || '[]'
-      )
+      return JSON.parse(localStorage.getItem('manish-ai-all-chats') || '[]')
     } catch {
       return []
     }
@@ -19,17 +18,26 @@ function App() {
 
   const [activeChatId, setActiveChatId] = useState(null)
 
-  const activeChat = allChats.find(
-    chat => chat.id === activeChatId
-  )
+  // Photo Studio
+  const [photo, setPhoto] = useState(null)
+  const [rotation, setRotation] = useState(0)
+  const [brightness, setBrightness] = useState(100)
+  const [contrast, setContrast] = useState(100)
+  const [filter, setFilter] = useState('none')
+  const [cropRatio, setCropRatio] = useState('original')
 
+  const fileRef = useRef(null)
+  const canvasRef = useRef(null)
+
+  const activeChat = allChats.find(chat => chat.id === activeChatId)
   const chats = activeChat ? activeChat.messages : []
 
   useEffect(() => {
-    localStorage.setItem(
-      'manish-ai-all-chats',
-      JSON.stringify(allChats)
-    )
+    try {
+      localStorage.setItem('manish-ai-all-chats', JSON.stringify(allChats))
+    } catch {
+      console.warn('Chat history could not be saved.')
+    }
   }, [allChats])
 
   function createNewChat() {
@@ -47,9 +55,7 @@ function App() {
   function updateMessages(chatId, messages) {
     setAllChats(prev =>
       prev.map(chat =>
-        chat.id === chatId
-          ? { ...chat, messages }
-          : chat
+        chat.id === chatId ? { ...chat, messages } : chat
       )
     )
   }
@@ -60,17 +66,14 @@ function App() {
     window.speechSynthesis.cancel()
 
     const speech = new SpeechSynthesisUtterance(text)
-    speech.lang = /[\u0900-\u097F]/.test(text)
-      ? 'hi-IN'
-      : 'en-US'
+    speech.lang = /[\u0900-\u097F]/.test(text) ? 'hi-IN' : 'en-US'
 
     window.speechSynthesis.speak(speech)
   }
 
   function startVoiceInput() {
     const SpeechRecognition =
-      window.SpeechRecognition ||
-      window.webkitSpeechRecognition
+      window.SpeechRecognition || window.webkitSpeechRecognition
 
     if (!SpeechRecognition) {
       alert('Voice input is not supported in this browser.')
@@ -100,40 +103,39 @@ function App() {
     if (!message.trim() || loading) return
 
     let chatId = activeChatId
+    const userMessage = message.trim()
+
+    const updatedChats = [
+      ...(activeChat?.messages || []),
+      { role: 'user', content: userMessage }
+    ]
 
     if (!chatId) {
       chatId = Date.now()
 
       const newChat = {
         id: chatId,
-        title: message.trim().slice(0, 30),
-        messages: []
+        title: userMessage.slice(0, 30),
+        messages: updatedChats
       }
 
       setAllChats(prev => [newChat, ...prev])
       setActiveChatId(chatId)
-    }
-
-    const userMessage = message.trim()
-
-    const updatedChats = [
-      ...chats,
-      { role: 'user', content: userMessage }
-    ]
-
-    setAllChats(prev =>
-      prev.map(chat =>
-        chat.id === chatId
-          ? {
-              ...chat,
-              title: chat.messages.length === 0
-                ? userMessage.slice(0, 30)
-                : chat.title,
-              messages: updatedChats
-            }
-          : chat
+    } else {
+      setAllChats(prev =>
+        prev.map(chat =>
+          chat.id === chatId
+            ? {
+                ...chat,
+                title: chat.messages.length === 0
+                  ? userMessage.slice(0, 30)
+                  : chat.title,
+                messages: updatedChats
+              }
+            : chat
+        )
       )
-    )
+    }
 
     setMessage('')
     setLoading(true)
@@ -145,18 +147,21 @@ function App() {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          model: 'llama3.2:1b',
-          messages: updatedChats,
-          stream: false
+          messages: updatedChats
         })
       })
 
+      const data = await response.json()
+
       if (!response.ok) {
-        throw new Error('AI server error: ' + response.status)
+        throw new Error(data.error || 'AI server error: ' + response.status)
       }
 
-      const data = await response.json()
-      const aiReply = data.message.content
+      const aiReply = data.message?.content || data.reply
+
+      if (!aiReply) {
+        throw new Error('AI returned an empty response.')
+      }
 
       updateMessages(chatId, [
         ...updatedChats,
@@ -179,10 +184,142 @@ function App() {
   }
 
   function clearAllChats() {
+    if (!window.confirm('Delete all chat history?')) return
+
     setAllChats([])
     setActiveChatId(null)
-    window.speechSynthesis.cancel()
+    window.speechSynthesis?.cancel()
   }
+
+  // Photo upload
+  function choosePhoto(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      alert('Please select an image file.')
+      return
+    }
+
+    if (file.size > 15 * 1024 * 1024) {
+      alert('Please select an image smaller than 15 MB.')
+      return
+    }
+
+    const reader = new FileReader()
+
+    reader.onload = () => {
+      setPhoto(reader.result)
+      resetPhotoSettings()
+    }
+
+    reader.onerror = () => alert('Photo could not be opened.')
+
+    reader.readAsDataURL(file)
+    event.target.value = ''
+  }
+
+  function resetPhotoSettings() {
+    setRotation(0)
+    setBrightness(100)
+    setContrast(100)
+    setFilter('none')
+    setCropRatio('original')
+  }
+
+  function getCropDimensions(width, height) {
+    if (cropRatio === 'original') {
+      return { sx: 0, sy: 0, sw: width, sh: height }
+    }
+
+    const ratios = {
+      square: 1,
+      portrait: 4 / 5,
+      landscape: 16 / 9
+    }
+
+    const ratio = ratios[cropRatio]
+    const currentRatio = width / height
+
+    let sw = width
+    let sh = height
+
+    if (currentRatio > ratio) {
+      sw = height * ratio
+    } else {
+      sh = width / ratio
+    }
+
+    return {
+      sx: (width - sw) / 2,
+      sy: (height - sh) / 2,
+      sw,
+      sh
+    }
+  }
+
+  function downloadPhoto() {
+    if (!photo) return
+
+    const image = new Image()
+
+    image.onload = () => {
+      const canvas = canvasRef.current
+      const ctx = canvas.getContext('2d')
+
+      const crop = getCropDimensions(image.width, image.height)
+      const sideways = Math.abs(rotation % 180) === 90
+
+      canvas.width = sideways ? crop.sh : crop.sw
+      canvas.height = sideways ? crop.sw : crop.sh
+
+      ctx.save()
+      ctx.translate(canvas.width / 2, canvas.height / 2)
+      ctx.rotate(rotation * Math.PI / 180)
+
+      let filterValue = `brightness(${brightness}%) contrast(${contrast}%)`
+
+      if (filter === 'grayscale') filterValue += ' grayscale(100%)'
+      if (filter === 'sepia') filterValue += ' sepia(100%)'
+      if (filter === 'blur') filterValue += ' blur(2px)'
+
+      ctx.filter = filterValue
+
+      ctx.drawImage(
+        image,
+        crop.sx,
+        crop.sy,
+        crop.sw,
+        crop.sh,
+        -crop.sw / 2,
+        -crop.sh / 2,
+        crop.sw,
+        crop.sh
+      )
+
+      ctx.restore()
+
+      try {
+        const link = document.createElement('a')
+        link.download = 'manish-ai-edited-photo.png'
+        link.href = canvas.toDataURL('image/png')
+        link.click()
+      } catch {
+        alert('Photo download failed. Please try another image.')
+      }
+    }
+
+    image.onerror = () => alert('Could not process this photo.')
+    image.src = photo
+  }
+
+  const previewFilter = `
+    brightness(${brightness}%)
+    contrast(${contrast}%)
+    ${filter === 'grayscale' ? 'grayscale(100%)' : ''}
+    ${filter === 'sepia' ? 'sepia(100%)' : ''}
+    ${filter === 'blur' ? 'blur(2px)' : ''}
+  `
 
   return (
     <div className="app">
@@ -196,27 +333,24 @@ function App() {
 
         <h3>Chat History</h3>
 
-        {allChats.map(chat => (
-          <button
-            key={chat.id}
-            className="new-chat"
-            style={{
-              marginTop: '8px',
-              background: activeChatId === chat.id
-                ? '#374151'
-                : '#1f2937'
-            }}
-            onClick={() => setActiveChatId(chat.id)}
-          >
-            {chat.title}
-          </button>
-        ))}
+        <div className="history-list">
+          {allChats.map(chat => (
+            <button
+              key={chat.id}
+              className="history-chat"
+              style={{
+                background: activeChatId === chat.id
+                  ? '#374151'
+                  : '#1f2937'
+              }}
+              onClick={() => setActiveChatId(chat.id)}
+            >
+              {chat.title}
+            </button>
+          ))}
+        </div>
 
-        <button
-          className="new-chat"
-          style={{ marginTop: '20px', background: '#991b1b' }}
-          onClick={clearAllChats}
-        >
+        <button className="clear-chats" onClick={clearAllChats}>
           Clear All Chats
         </button>
       </aside>
@@ -224,39 +358,135 @@ function App() {
       <main className="chat-area">
 
         <header className="header">
-          Manish AI — Your Personal Assistant
+          🤖 Manish AI — Your Personal Assistant
         </header>
 
         <section className="messages">
+
           {chats.length === 0 && (
-            <h2 style={{ textAlign: 'center', marginTop: '100px' }}>
-              Hello! Welcome to Manish AI 👋
-              <p style={{ fontSize: '15px', marginTop: '15px' }}>
-                How can I help you today?
-              </p>
-            </h2>
+            <div className="welcome">
+              <h2>Hello! Welcome to Manish AI 👋</h2>
+              <p>How can I help you today?</p>
+            </div>
           )}
 
           {chats.map((chat, index) => (
-            <div
-              key={index}
-              className={`message ${chat.role}`}
-            >
-              <b>
-                {chat.role === 'user' ? 'You' : 'Manish AI'}
-              </b>
+            <div key={index} className={`message ${chat.role}`}>
+              <b>{chat.role === 'user' ? 'You' : 'Manish AI'}</b>
               <p>{chat.content}</p>
             </div>
           ))}
 
           {loading && (
-            <p style={{ textAlign: 'center' }}>
-              Manish AI is thinking...
-            </p>
+            <p className="thinking">Manish AI is thinking...</p>
           )}
+
         </section>
 
+        {showStudio && (
+          <section className="photo-studio">
+
+            <div className="studio-heading">
+              <h2>📸 Manish AI Photo Studio</h2>
+              <button onClick={() => setShowStudio(false)}>✕</button>
+            </div>
+
+            <button
+              className="studio-button"
+              onClick={() => fileRef.current?.click()}
+            >
+              📁 Choose Photo
+            </button>
+
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              onChange={choosePhoto}
+              hidden
+            />
+
+            {photo && (
+              <>
+                <div className="photo-preview">
+                  <img
+                    src={photo}
+                    alt="Photo preview"
+                    style={{
+                      transform: `rotate(${rotation}deg)`,
+                      filter: previewFilter
+                    }}
+                  />
+                </div>
+
+                <div className="studio-controls">
+
+                  <h3>✂️ Crop Photo</h3>
+                  <div className="control-buttons">
+                    <button onClick={() => setCropRatio('original')}>Original</button>
+                    <button onClick={() => setCropRatio('square')}>Square 1:1</button>
+                    <button onClick={() => setCropRatio('portrait')}>Portrait 4:5</button>
+                    <button onClick={() => setCropRatio('landscape')}>Landscape 16:9</button>
+                  </div>
+                  <p className="control-note">
+                    Crop is applied from the centre when you download.
+                  </p>
+
+                  <h3>🔄 Rotate Photo</h3>
+                  <div className="control-buttons">
+                    <button onClick={() => setRotation(r => r - 90)}>↶ Left</button>
+                    <button onClick={() => setRotation(r => r + 90)}>↷ Right</button>
+                    <button onClick={() => setRotation(0)}>Reset</button>
+                  </div>
+
+                  <h3>☀️ Brightness: {brightness}%</h3>
+                  <input
+                    className="studio-slider"
+                    type="range"
+                    min="20"
+                    max="200"
+                    value={brightness}
+                    onChange={e => setBrightness(Number(e.target.value))}
+                  />
+
+                  <h3>◐ Contrast: {contrast}%</h3>
+                  <input
+                    className="studio-slider"
+                    type="range"
+                    min="20"
+                    max="200"
+                    value={contrast}
+                    onChange={e => setContrast(Number(e.target.value))}
+                  />
+
+                  <h3>🎨 Photo Filters</h3>
+                  <div className="control-buttons">
+                    <button onClick={() => setFilter('none')}>Original</button>
+                    <button onClick={() => setFilter('grayscale')}>B&W</button>
+                    <button onClick={() => setFilter('sepia')}>Vintage</button>
+                    <button onClick={() => setFilter('blur')}>Soft Blur</button>
+                  </div>
+
+                  <div className="control-buttons download-buttons">
+                    <button className="download-button" onClick={downloadPhoto}>
+                      ⬇ Download Edited Photo
+                    </button>
+                    <button onClick={resetPhotoSettings}>
+                      Reset All
+                    </button>
+                  </div>
+
+                </div>
+              </>
+            )}
+
+            <canvas ref={canvasRef} hidden />
+
+          </section>
+        )}
+
         <div className="input-area">
+
           <input
             type="text"
             placeholder="Message Manish AI..."
@@ -271,15 +501,19 @@ function App() {
             {listening ? '🎤 Listening' : '🎤'}
           </button>
 
+          <button onClick={() => setShowStudio(v => !v)}>
+            📸 Photo Studio
+          </button>
+
           <button onClick={sendMessage} disabled={loading}>
             {loading ? '...' : 'Send'}
           </button>
 
-          <button onClick={() => window.speechSynthesis.cancel()}>
+          <button onClick={() => window.speechSynthesis?.cancel()}>
             🔇
           </button>
-        </div>
 
+        </div>
       </main>
     </div>
   )
